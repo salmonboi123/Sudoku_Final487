@@ -7,7 +7,13 @@
 //                               0 clears the cell,
 //                               A solves the board in hardware, B-F ignored
 //   BTNC                      : clear all of the player's entries (clues stay)
+//   SW0                       : solver slow mode (watch it fill in / backtrack)
 //   CPU_RESETN (red button)   : reset entire board (puzzle reloaded, cursor home)
+//
+// Solver (keypad A)
+//   Pass 1 keeps the player's entries and solves around them.
+//   If that is impossible, pass 2 clears the player's entries and solves
+//   from the clues only.
 //
 // Display
 //   450x450 grid (50x50 px cells) centred on screen
@@ -16,12 +22,15 @@
 //   Yellow digits = filled in by the solver (keypad A)
 //   Red digits    = conflict in row / column / 3x3 box
 //   Green screen border + all LEDs on = solved
+//   LED15 = solver running, LED14 = no solution,
+//   LED13 = solver had to clear your entries
 // ============================================================================
 
 module sudoku_top (
     input  logic        CLK100MHZ,
     input  logic        CPU_RESETN,
     input  logic        BTNC, BTNU, BTND, BTNL, BTNR,
+    input  logic [0:0]  SW,           // SW[0] = solver slow mode
     input  logic [3:0]  KYPD_ROW,     // [0]=ROW1 ... [3]=ROW4
     output logic [3:0]  KYPD_COL,     // [0]=COL1 ... [3]=COL4
     output logic [3:0]  VGA_R, VGA_G, VGA_B,
@@ -102,54 +111,93 @@ module sudoku_top (
     logic [3:0] cur_r, cur_c;      // 0..8
 
     // ------------------------------------------------------------------
-    // Hardware solver (keypad A)
+    // Hardware solver (keypad A): backtracking Moore FSM, two passes
     //
-    // Backtracking search, one step per clock:
-    //   FWD  : walk forward to the next non-clue cell (past the end = done)
-    //   TRY  : put the smallest legal digit larger than the cell's current
-    //          value there; if none fits, clear the cell and go BACK
-    //   BACK : walk back to the previous non-clue cell, take its digit out
-    //          of the used-masks, then TRY it again with a bigger digit
+    //   Pass 1: clues AND the player's entries are locked. If the board can
+    //           be solved around them, the player's numbers are kept.
+    //   Pass 2: only if pass 1 fails (or the player's entries break a rule).
+    //           Player entries are cleared and the board is solved from the
+    //           clues alone.
     //
-    // row_used[r][k] = 1 means digit k+1 is already in row r (same for
-    // columns and 3x3 boxes), so "is this digit legal?" is a few ANDs.
+    //   row_used[r][k] = 1 means digit k+1 is already in row r (same for
+    //   columns and 3x3 boxes), so the legal digits for a cell are
+    //   ~(row | col | box). A priority encoder picks the lowest legal digit
+    //   above the cell's current value.
+    //
+    //   States
+    //     IDLE    : wait for keypad A
+    //     INIT    : load locked cells into the masks, flag any duplicate
+    //     CHK_F   : at end -> DONE, locked cell -> SKIP_F, else -> PICK
+    //     SKIP_F  : step forward
+    //     PICK    : legal digit found -> PLACE, else -> CLEAR
+    //     PLACE   : write digit, set mask bits, step forward
+    //     CLEAR   : write 0, step back
+    //     CHK_B   : before start -> RETRY (pass 1) or FAIL (pass 2),
+    //               locked cell -> SKIP_B, else -> RELEASE
+    //     SKIP_B  : step back
+    //     RELEASE : clear this cell's mask bits (keep its digit) -> PICK
+    //     RETRY   : clear player entries, unlock them, start pass 2
+    //     DONE / FAIL
+    //
+    //   SW0 = slow mode: the FSM takes one step every ~10 ms.
     // ------------------------------------------------------------------
-    typedef enum logic [2:0] {S_IDLE, S_INIT, S_FWD, S_TRY, S_BACK} sstate_t;
+    logic [19:0] slow_cnt = '0;
+    always_ff @(posedge CLK100MHZ) slow_cnt <= slow_cnt + 20'd1;
+    wire step_en = SW[0] ? (slow_cnt == '0) : 1'b1;
+
+    typedef enum logic [3:0] {
+        S_IDLE, S_INIT, S_CHK_F, S_SKIP_F, S_PICK, S_PLACE,
+        S_CLEAR, S_CHK_B, S_SKIP_B, S_RELEASE, S_RETRY, S_DONE, S_FAIL
+    } sstate_t;
+
     sstate_t    sstate;
     logic [3:0] sr, sc;                         // solver position
     logic [8:0] row_used [9], col_used [9], box_used [9];
-    wire        solving = (sstate != S_IDLE);
+    logic       locked [9][9];                  // cells the solver may not change
+    logic       at_end, past_start;             // walked off either end
+    logic       pass2;                          // 1 = player entries were wiped
+    logic       dup_seen;                       // a locked cell broke a rule
+    wire        solving = (sstate != S_IDLE) && (sstate != S_DONE) && (sstate != S_FAIL);
 
+    // which 3x3 box a cell is in (0..8)
     function automatic logic [3:0] box_of(input logic [3:0] r, input logic [3:0] c);
-        return 4'((r / 3) * 3 + (c / 3));
+        logic [3:0] br, bc;
+        br = (r < 4'd3) ? 4'd0 : (r < 4'd6) ? 4'd1 : 4'd2;
+        bc = (c < 4'd3) ? 4'd0 : (c < 4'd6) ? 4'd1 : 4'd2;
+        return br * 4'd3 + bc;
     endfunction
 
-    // masks for the clues alone (constants, worked out at build time)
-    logic [8:0] init_row [9], init_col [9], init_box [9];
-    always_comb begin
-        for (int i = 0; i < 9; i++) begin
-            init_row[i] = '0; init_col[i] = '0; init_box[i] = '0;
-        end
-        for (int r = 0; r < 9; r++)
-            for (int c = 0; c < 9; c++)
-                if (PUZZLE[r][c] != 4'd0) begin
-                    init_row[r]               [PUZZLE[r][c] - 1] = 1'b1;
-                    init_col[c]               [PUZZLE[r][c] - 1] = 1'b1;
-                    init_box[(r/3)*3 + (c/3)] [PUZZLE[r][c] - 1] = 1'b1;
-                end
-    end
+    // one-hot mask bit for a digit 1..9 (0 -> no bit)
+    function automatic logic [8:0] bit_of(input logic [3:0] n);
+        return (n == 4'd0) ? 9'd0 : (9'd1 << (n - 4'd1));
+    endfunction
 
-    // candidate digits for the solver's current cell: legal AND bigger
-    // than what is already there (so backtracking tries the next one)
-    logic [3:0] s_val, s_next;
-    logic [3:0] s_box;
-    logic [8:0] s_free;
+    // step forward / back through the cells; MSB flags running off the edge
+    function automatic logic [8:0] step_fwd(input logic [3:0] r, input logic [3:0] c);
+        if (r == 4'd8 && c == 4'd8) return {1'b1, r, c};
+        else if (c == 4'd8)         return {1'b0, r + 4'd1, 4'd0};
+        else                        return {1'b0, r, c + 4'd1};
+    endfunction
+
+    function automatic logic [8:0] step_back(input logic [3:0] r, input logic [3:0] c);
+        if (r == 4'd0 && c == 4'd0) return {1'b1, r, c};
+        else if (c == 4'd0)         return {1'b0, r - 4'd1, 4'd8};
+        else                        return {1'b0, r, c - 4'd1};
+    endfunction
+
+    // datapath: lowest legal digit above the current cell's value
+    logic [3:0] s_val, s_box, s_next;
+    logic [8:0] s_used, s_free;
+    logic       s_found, s_dup;
     always_comb begin
-        s_val  = board[sr][sc];
-        s_box  = box_of(sr, sc);
-        s_free = ~(row_used[sr] | col_used[sc] | box_used[s_box]) & (9'h1FF << s_val);
-        s_next = 4'd0;                                  // 0 = nothing fits
-        for (int k = 8; k >= 0; k--)                    // lowest bit wins
+        s_val   = board[sr][sc];
+        s_box   = box_of(sr, sc);
+        s_used  = row_used[sr] | col_used[sc] | box_used[s_box];
+        s_free  = ~s_used & (9'h1FF << s_val);           // only digits > s_val
+        s_found = |s_free;
+        s_dup   = locked[sr][sc] && |(s_used & bit_of(s_val));   // INIT rule check
+        s_next  = 4'd0;
+        for (int k = 8; k >= 0; k--)                     // lowest bit wins
             if (s_free[k]) s_next = 4'(k + 1);
     end
 
@@ -157,112 +205,160 @@ module sudoku_top (
         if (rst) begin
             for (int r = 0; r < 9; r++)
                 for (int c = 0; c < 9; c++) begin
-                    board[r][c] <= PUZZLE[r][c];
-                    given[r][c] <= (PUZZLE[r][c] != 4'd0);
+                    board[r][c]     <= PUZZLE[r][c];
+                    given[r][c]     <= (PUZZLE[r][c] != 4'd0);
                     by_solver[r][c] <= 1'b0;
+                    locked[r][c]    <= 1'b0;
                 end
-            cur_r  <= 4'd0;
-            cur_c  <= 4'd0;
-            sstate <= S_IDLE;
-        end else if (solving) begin
-            // player input is ignored while the solver runs (a few ms at most)
-            case (sstate)
-                S_INIT: begin
-                    // start from the clues: wipe player entries, load clue masks
-                    for (int r = 0; r < 9; r++)
-                        for (int c = 0; c < 9; c++)
-                            begin
-                            if (!given[r][c]) board[r][c] <= 4'd0;
-                            by_solver[r][c] <= 1'b0;
-                        end
-                    for (int i = 0; i < 9; i++) begin
-                        row_used[i] <= init_row[i];
-                        col_used[i] <= init_col[i];
-                        box_used[i] <= init_box[i];
-                    end
-                    sr <= 4'd0; sc <= 4'd0;
-                    sstate <= S_FWD;
-                end
-
-                S_FWD: begin
-                    if (!given[sr][sc])
-                        sstate <= S_TRY;                // empty cell: fill it
-                    else if (sr == 4'd8 && sc == 4'd8)
-                        sstate <= S_IDLE;               // walked off the end: solved
-                    else if (sc == 4'd8) begin sr <= sr + 4'd1; sc <= 4'd0; end
-                    else                       sc <= sc + 4'd1;
-                end
-
-                S_TRY: begin
-                    if (s_next != 4'd0) begin
-                        // place the digit and mark it used
-                        board[sr][sc]               <= s_next;
-                        by_solver[sr][sc]           <= 1'b1;
-                        row_used[sr] [s_next - 1]   <= 1'b1;
-                        col_used[sc] [s_next - 1]   <= 1'b1;
-                        box_used[s_box][s_next - 1] <= 1'b1;
-                        if (sr == 4'd8 && sc == 4'd8)
-                            sstate <= S_IDLE;           // last cell filled: solved
-                        else begin
-                            if (sc == 4'd8) begin sr <= sr + 4'd1; sc <= 4'd0; end
-                            else                       sc <= sc + 4'd1;
-                            sstate <= S_FWD;
-                        end
-                    end else begin
-                        // dead end: empty this cell and back up
-                        board[sr][sc]     <= 4'd0;
-                        by_solver[sr][sc] <= 1'b0;
-                        if (sr == 4'd0 && sc == 4'd0)
-                            sstate <= S_IDLE;           // no solution exists
-                        else begin
-                            if (sc == 4'd0) begin sr <= sr - 4'd1; sc <= 4'd8; end
-                            else                       sc <= sc - 4'd1;
-                            sstate <= S_BACK;
-                        end
-                    end
-                end
-
-                S_BACK: begin
-                    if (!given[sr][sc]) begin
-                        // un-use this cell's digit, then try a bigger one
-                        row_used[sr]   [s_val - 1] <= 1'b0;
-                        col_used[sc]   [s_val - 1] <= 1'b0;
-                        box_used[s_box][s_val - 1] <= 1'b0;
-                        sstate <= S_TRY;
-                    end else if (sr == 4'd0 && sc == 4'd0)
-                        sstate <= S_IDLE;               // no solution exists
-                    else if (sc == 4'd0) begin sr <= sr - 4'd1; sc <= 4'd8; end
-                    else                       sc <= sc - 4'd1;
-                end
-
-                default: sstate <= S_IDLE;
-            endcase
+            for (int i = 0; i < 9; i++) begin
+                row_used[i] <= '0;
+                col_used[i] <= '0;
+                box_used[i] <= '0;
+            end
+            cur_r      <= 4'd0;
+            cur_c      <= 4'd0;
+            sstate     <= S_IDLE;
+            sr         <= 4'd0;
+            sc         <= 4'd0;
+            at_end     <= 1'b0;
+            past_start <= 1'b0;
+            pass2      <= 1'b0;
+            dup_seen   <= 1'b0;
         end else begin
-            // keypad A: start the solver
-            if (key_pulse && key_val == 4'hA)
-                sstate <= S_INIT;
-
-            // cursor movement with wrap-around at 0 and 8
+            // cursor movement with wrap-around at 0 and 8 (allowed while solving)
             if (p_u) cur_r <= (cur_r == 4'd0) ? 4'd8 : cur_r - 4'd1;
             if (p_d) cur_r <= (cur_r == 4'd8) ? 4'd0 : cur_r + 4'd1;
             if (p_l) cur_c <= (cur_c == 4'd0) ? 4'd8 : cur_c - 4'd1;
             if (p_r) cur_c <= (cur_c == 4'd8) ? 4'd0 : cur_c + 4'd1;
 
-            // keypad: 1-9 writes the digit, 0 clears (clues are locked)
-            if (key_pulse && key_val <= 4'd9 && !given[cur_r][cur_c])
-            begin
-                board[cur_r][cur_c]     <= key_val;
-                by_solver[cur_r][cur_c] <= 1'b0;   // player overwrite -> cyan again
-            end
+            if (!solving) begin
+                if (key_pulse && key_val == 4'hA) begin
+                    // keypad A: start pass 1, lock the clues and the player's entries
+                    sstate     <= S_INIT;
+                    sr         <= 4'd0;
+                    sc         <= 4'd0;
+                    at_end     <= 1'b0;
+                    past_start <= 1'b0;
+                    pass2      <= 1'b0;
+                    dup_seen   <= 1'b0;
+                    for (int i = 0; i < 9; i++) begin
+                        row_used[i] <= '0;
+                        col_used[i] <= '0;
+                        box_used[i] <= '0;
+                    end
+                    for (int r = 0; r < 9; r++)
+                        for (int c = 0; c < 9; c++)
+                            locked[r][c] <= given[r][c] || (board[r][c] != 4'd0);
+                end
 
-            // BTNC: wipe every player entry, keep the clues
-            if (p_c)
-                for (int r = 0; r < 9; r++)
-                    for (int c = 0; c < 9; c++)
-                        begin
+                // keypad: 1-9 writes the digit, 0 clears (clues are locked)
+                if (key_pulse && key_val <= 4'd9 && !given[cur_r][cur_c]) begin
+                    board[cur_r][cur_c]     <= key_val;
+                    by_solver[cur_r][cur_c] <= 1'b0;   // player overwrite -> cyan again
+                end
+
+                // BTNC: wipe every player entry, keep the clues
+                if (p_c)
+                    for (int r = 0; r < 9; r++)
+                        for (int c = 0; c < 9; c++) begin
                             if (!given[r][c]) board[r][c] <= 4'd0;
                             by_solver[r][c] <= 1'b0;
                         end
+            end else if (step_en) begin
+                // solver owns the board while it runs; player input is ignored
+                case (sstate)
+                    S_INIT: begin
+                        if (locked[sr][sc]) begin
+                            row_used[sr]    <= row_used[sr]    | bit_of(s_val);
+                            col_used[sc]    <= col_used[sc]    | bit_of(s_val);
+                            box_used[s_box] <= box_used[s_box] | bit_of(s_val);
+                            if (s_dup) dup_seen <= 1'b1;
+                        end
+                        if (sr == 4'd8 && sc == 4'd8) begin
+                            sr <= 4'd0;
+                            sc <= 4'd0;
+                            if (dup_seen || s_dup)
+                                sstate <= pass2 ? S_FAIL : S_RETRY;   // locked cells break a rule
+                            else
+                                sstate <= S_CHK_F;
+                        end else begin
+                            {at_end, sr, sc} <= step_fwd(sr, sc);
+                        end
+                    end
+
+                    S_CHK_F: begin
+                        if (at_end)              sstate <= S_DONE;
+                        else if (locked[sr][sc]) sstate <= S_SKIP_F;
+                        else                     sstate <= S_PICK;
+                    end
+
+                    S_SKIP_F: begin
+                        {at_end, sr, sc} <= step_fwd(sr, sc);
+                        sstate <= S_CHK_F;
+                    end
+
+                    S_PICK: sstate <= s_found ? S_PLACE : S_CLEAR;
+
+                    S_PLACE: begin
+                        board[sr][sc]     <= s_next;
+                        by_solver[sr][sc] <= 1'b1;
+                        row_used[sr]      <= row_used[sr]    | bit_of(s_next);
+                        col_used[sc]      <= col_used[sc]    | bit_of(s_next);
+                        box_used[s_box]   <= box_used[s_box] | bit_of(s_next);
+                        {at_end, sr, sc}  <= step_fwd(sr, sc);
+                        sstate <= S_CHK_F;
+                    end
+
+                    S_CLEAR: begin
+                        board[sr][sc]        <= 4'd0;
+                        by_solver[sr][sc]    <= 1'b0;
+                        {past_start, sr, sc} <= step_back(sr, sc);
+                        sstate <= S_CHK_B;
+                    end
+
+                    S_CHK_B: begin
+                        if (past_start)          sstate <= pass2 ? S_FAIL : S_RETRY;
+                        else if (locked[sr][sc]) sstate <= S_SKIP_B;
+                        else                     sstate <= S_RELEASE;
+                    end
+
+                    S_SKIP_B: begin
+                        {past_start, sr, sc} <= step_back(sr, sc);
+                        sstate <= S_CHK_B;
+                    end
+
+                    S_RELEASE: begin
+                        row_used[sr]    <= row_used[sr]    & ~bit_of(s_val);
+                        col_used[sc]    <= col_used[sc]    & ~bit_of(s_val);
+                        box_used[s_box] <= box_used[s_box] & ~bit_of(s_val);
+                        sstate <= S_PICK;
+                    end
+
+                    S_RETRY: begin
+                        // pass 2: wipe the player's entries, only clues stay locked
+                        for (int r = 0; r < 9; r++)
+                            for (int c = 0; c < 9; c++) begin
+                                if (!given[r][c]) board[r][c] <= 4'd0;
+                                by_solver[r][c] <= 1'b0;
+                                locked[r][c]    <= given[r][c];
+                            end
+                        for (int i = 0; i < 9; i++) begin
+                            row_used[i] <= '0;
+                            col_used[i] <= '0;
+                            box_used[i] <= '0;
+                        end
+                        sr         <= 4'd0;
+                        sc         <= 4'd0;
+                        at_end     <= 1'b0;
+                        past_start <= 1'b0;
+                        pass2      <= 1'b1;
+                        dup_seen   <= 1'b0;
+                        sstate     <= S_INIT;
+                    end
+
+                    default: sstate <= S_IDLE;
+                endcase
+            end
         end
     end
 
@@ -295,7 +391,7 @@ module sudoku_top (
         solved = all_filled && !any_conflict;
     end
 
-    assign LED = {16{solved}};
+    assign LED = solved ? 16'hFFFF : {solving, (sstate == S_FAIL), pass2, 13'd0};
 
     // ------------------------------------------------------------------
     // Rendering: 450x450 grid, 50x50 cells, at (95, 15)
