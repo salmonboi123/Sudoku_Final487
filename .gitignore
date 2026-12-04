@@ -1,0 +1,19 @@
+# Vivado generated folders (rebuilt automatically)
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+.Xil/
+
+# Vivado logs and journals
+*.jou
+*.log
+*.str
+*.backup.*
+webtalk*
+
+# Verilator build output
+sim/obj_dir/
+*.vcd
+*.fst
