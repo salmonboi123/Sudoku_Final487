@@ -13,8 +13,6 @@ Repo for Group 26 Final Project: Sudoku on a NEXYS A7 100T FPGA
 
 A playable 9×9 Sudoku written in SystemVerilog for the Digilent Nexys A7-100T FPGA board. The game draws on a VGA monitor, takes input from a Pmod KYPD hex keypad and the board's push-buttons, generates random puzzles, and includes a hardware backtracking solver.
 
-<!-- TODO: add a photo or GIF of the game running on a monitor -->
-
 ## Features
 
 - 640×480 @ 60 Hz VGA output with a 450×450 grid
@@ -218,8 +216,6 @@ sim/
 
 ## Future work
 
-<!-- TODO: pick from the list below or add your own -->
-
 - Highlight every cell with the same digit as the cursor
 - Hint key: fill only the cursor cell from the solver's answer
 - Elapsed-time display on the 7-segment digits
@@ -227,4 +223,6 @@ sim/
 
 ## Authors
 
-<!-- TODO: names, course (e.g. CPE 487), semester -->
+- Riley Parker
+- Val Cooper
+- Azhar Pathan
