@@ -33,6 +33,13 @@ A playable 9×9 Sudoku written in SystemVerilog for the Digilent Nexys A7-100T F
 | Digilent Pmod KYPD | Plugged into the **top row** of Pmod port **JA** |
 | VGA monitor and cable | VGA input required (HDMI needs an active VGA-to-HDMI converter) |
 | Micro-USB cable | Power and programming |
+<img width="359" height="254" alt="Digilent_Nexys_A7-100T" src="https://github.com/user-attachments/assets/2754ed8a-8eb7-4f21-8ef4-b3f95b6e4ca8" />
+
+<a href="https://www.tequipment.net/Digilent/Nexys-A7-100T/FPGA/?Source=googleshopping&gad_source=1&gad_campaignid=23544119683&gbraid=0AAAAA9blpJWpxIb3RIls65rp3tNWsbwYo&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBMgyVH3syqrxsoTLs6WseTuY1kpns3QXhab5u3kcu4FRYLzggX90dxoCYTEQAvD_BwE">Digilent Nexys A7-100T</a>
+
+<img width="200" height="200" alt="410-195_sml(200x200)" src="https://github.com/user-attachments/assets/ef161b06-65ff-4e42-9ce0-43bc711347b5" />
+
+<a href="https://www.digikey.com/en/products/detail/digilent-inc/410-195/3902802?gclsrc=aw.ds&gad_source=1&gad_campaignid=20243136172&gbraid=0AAAAADrbLlgp6JQiE6BkBUx2bNePE6wyu&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBD7ULuYFgHsP9PlIzcTPLPH5rzCiqh_X8uVToBkycM8UuHK1UPDDBhoCTWoQAvD_BwE">Digilent Pmod KYPD</a>
 
 ## Controls
 
