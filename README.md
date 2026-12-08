@@ -167,6 +167,8 @@ As a result, the simulation may not compile as checked in. Reconcile the RTL mod
 | `vga_draw` | `vga_draw.sv` | Draws the grid, digits, cursor and colours |
 
 ### Solver
+<img width="250" height="333" alt="bb25ce6e-6e57-48a4-b56b-faed19cf6adb" src="https://github.com/user-attachments/assets/8a1faf3b-77f0-4bcf-a0ba-68cb88c914fc" /><img width="250" height="333" alt="7a82fd7f-93dd-4de6-aa18-1d5dcbc59bbe" src="https://github.com/user-attachments/assets/76a64eb8-8599-47a3-84d5-bd3962c35d80" />
+<img width="250" height="333" alt="7a82fd7f-93dd-4de6-aa18-1d5dcbc59bbe" src="https://github.com/user-attachments/assets/45de63ae-1e80-4f00-85d8-da7f450d8fbe" />
 
 <!-- TODO: add a state diagram -->
 
