@@ -37,9 +37,17 @@ A playable 9×9 Sudoku written in SystemVerilog for the Digilent Nexys A7-100T F
 
 <a href="https://www.tequipment.net/Digilent/Nexys-A7-100T/FPGA/?Source=googleshopping&gad_source=1&gad_campaignid=23544119683&gbraid=0AAAAA9blpJWpxIb3RIls65rp3tNWsbwYo&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBMgyVH3syqrxsoTLs6WseTuY1kpns3QXhab5u3kcu4FRYLzggX90dxoCYTEQAvD_BwE">Digilent Nexys A7-100T</a>
 
-<img width="200" height="200" alt="410-195_sml(200x200)" src="https://github.com/user-attachments/assets/ef161b06-65ff-4e42-9ce0-43bc711347b5" />
+<img width="400" height="400" alt="410-195_sml(200x200)" src="https://github.com/user-attachments/assets/ef161b06-65ff-4e42-9ce0-43bc711347b5" />
 
 <a href="https://www.digikey.com/en/products/detail/digilent-inc/410-195/3902802?gclsrc=aw.ds&gad_source=1&gad_campaignid=20243136172&gbraid=0AAAAADrbLlgp6JQiE6BkBUx2bNePE6wyu&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBD7ULuYFgHsP9PlIzcTPLPH5rzCiqh_X8uVToBkycM8UuHK1UPDDBhoCTWoQAvD_BwE">Digilent Pmod KYPD</a>
+
+<img width="400" height="400" alt="images" src="https://github.com/user-attachments/assets/c03dd2c4-82e3-42e5-b51e-1722c1985f15" />
+
+<a href="https://www.walmart.com/ip/VGA-Cable-Rankie-VGA-to-VGA-Monitor-Cable-6-Feet-Black-R1340/923483181">VGA Cable</a>
+
+<img width="400" height="400" alt="large_39ca6837-9aab-40dd-9499-eb6e9a8cec77" src="https://github.com/user-attachments/assets/66268855-92df-4ef0-b19d-e80ed35d02b0" />
+
+<a href="https://www.instacart.com/products/21891607-onn-black-micro-usb-to-usb-cable-3-ft?retailer_id=1487&product_id=21891607&region_id=44268571301&utm_medium=sem_shopping&utm_source=instacart_google&utm_campaign=ad_demand_shopping_mixed_electronics_all-non-ca_evergreen&utm_content=accountid-8145171519_campaignid-16575136966_adgroupid-138118948921_device-c&utm_term=targetid-pla-2465439008386_locationid-9003488_adtype-pla_productchannel-online_merchantid-253292496_storecode-_productid-21891607&gad_source=1&gad_campaignid=16575136966&gbraid=0AAAAADO98hZ_Av5mkSGt-zjTO738bOOgO&gclid=CjwKCAiA8t7YBhB2EiwAzCSaBHZw0BGfptsIvJeRWw-SBfLee_eh57oUJeVAHY9dFKaRVOPiiluuBxoCjk0QAvD_BwE">Micro-USB cable</a>
 
 ## Controls
 
