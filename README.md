@@ -183,8 +183,9 @@ As a result, the simulation may not compile as checked in. Reconcile the RTL mod
 ### Solver
 <p align="center">
 <img width="250" height="333" alt="bb25ce6e-6e57-48a4-b56b-faed19cf6adb" src="https://github.com/user-attachments/assets/8a1faf3b-77f0-4bcf-a0ba-68cb88c914fc" />
+<p align="center">
+<img width="1700" height="2200" alt="solver_fsm" src="https://github.com/user-attachments/assets/54ec121e-f2a2-4214-b101-7b19cb0a7b83" />
 </p>
-<!-- TODO: add a state diagram -->
 
 - **Pass 1** locks the clues and your entries, and fills only the empty cells. If your digits are correct, they are kept.
 - **Pass 2** runs only if pass 1 fails. It clears your entries and solves from the clues alone.
