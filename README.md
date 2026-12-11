@@ -227,3 +227,4 @@ sim/
 - Riley Parker
 - Val Cooper
 - Azhar Pathan
+- Claude (Used for Section Headers and Rewording of Select Areas in ReadMe)
